@@ -96,6 +96,9 @@ var {{ .TerraformName.LowerCamelCase }}_list types.Set
 				{{ $tfEntries }} = append({{ $tfEntries }}, entry)
 			}
 		}
+		if len({{ $tfEntries }}) > len(obj.{{ .PangoName.CamelCase }}) {
+			{{ $tfEntries }} = {{ $tfEntries }}[:len(obj.{{ .PangoName.CamelCase }})]
+		}
 		var list_diags diag.Diagnostics
 		schemaType := o.getTypeFor("{{ .TerraformName.Underscore }}")
 		{{ $terraformList }}, list_diags = types.{{ $.ListOrSet }}ValueFrom(ctx, schemaType, {{ $tfEntries }})
