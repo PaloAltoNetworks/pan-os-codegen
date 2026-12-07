@@ -600,7 +600,6 @@ spec:
         - intrazone
         - interzone
     spec:
-      default: universal
       values:
       - value: universal
       - value: intrazone
