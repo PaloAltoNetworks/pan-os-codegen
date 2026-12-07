@@ -487,6 +487,79 @@ spec:
         description: Dynamic IP and port translation
         required: false
         variant_group_id: 0
+      - name: persistent-dynamic-ip-and-port
+        type: object
+        profiles:
+        - xpath:
+          - persistent-dynamic-ip-and-port
+        validators: []
+        spec:
+          params: []
+          variants:
+          - name: interface-address
+            type: object
+            profiles:
+            - xpath:
+              - interface-address
+            validators: []
+            spec:
+              params:
+              - name: interface
+                type: string
+                profiles:
+                - xpath:
+                  - interface
+                validators:
+                - type: length
+                  spec:
+                    max: 31
+                spec: {}
+                description: Interface name
+                required: false
+              variants:
+              - name: floating-ip
+                type: string
+                profiles:
+                - xpath:
+                  - floating-ip
+                validators: []
+                spec: {}
+                description: Floating IP address in HA Active-Active configuration
+                required: false
+                codegen_overrides:
+                  terraform:
+                    variant_check: ConflictsWith
+                variant_group_id: 0
+              - name: ip
+                type: string
+                profiles:
+                - xpath:
+                  - ip
+                validators: []
+                spec: {}
+                description: specify exact IP address if interface has multiple addresses
+                required: false
+                variant_group_id: 0
+            description: Use interface address as translated address
+            required: false
+            variant_group_id: 0
+          - name: translated-address
+            type: list
+            profiles:
+            - xpath:
+              - translated-address
+              type: member
+            validators: []
+            spec:
+              type: string
+              items:
+                type: string
+            description: ''
+            required: false
+            variant_group_id: 0
+        description: Persistent dynamic IP and port translation
+        required: false
+        variant_group_id: 0
       - name: static-ip
         type: object
         profiles:
