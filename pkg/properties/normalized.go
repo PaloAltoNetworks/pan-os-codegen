@@ -250,6 +250,7 @@ type SpecParamTerraformProviderConfig struct {
 	Computed          *bool        `json:"computed" yaml:"computed"`
 	Required          *bool        `json:"required" yaml:"required"`
 	WriteOnly         *bool        `json:"write_only" yaml:"write_only"`
+	WriteOnlyVersion  *string      `json:"write_only_version" yaml:"write_only_version"`
 	VariantCheck      *string      `json:"variant_check" yaml:"variant_check"`
 	XpathVariable     *string      `json:"xpath_variable" yaml:"xpath_variable"`
 	AlsoRequires      *NameVariant `json:"also_requires" yaml:"also_requires,omitempty"`
@@ -403,6 +404,24 @@ func (o *SpecParam) FinalRequired() bool {
 func (o *SpecParam) FinalWriteOnly() bool {
 	if o.TerraformProviderConfig != nil && o.TerraformProviderConfig.WriteOnly != nil {
 		return *o.TerraformProviderConfig.WriteOnly
+	}
+	return false
+}
+
+// OmitFromDataSource reports whether a field is write-only or tracks its rotation.
+// Version references are resolved within this object, just like the generated conversions.
+func (o *Spec) OmitFromDataSource(param *SpecParam) bool {
+	if param.FinalWriteOnly() {
+		return true
+	}
+	name := param.TerraformNameVariant().Original
+	for _, group := range []map[string]*SpecParam{o.Params, o.OneOf} {
+		for _, sibling := range group {
+			config := sibling.TerraformProviderConfig
+			if config != nil && config.WriteOnlyVersion != nil && *config.WriteOnlyVersion == name {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -730,16 +749,17 @@ func schemaParameterToSpecParameter(schemaSpec *parameter.Parameter) (*SpecParam
 		}
 
 		terraformProviderConfig = &SpecParamTerraformProviderConfig{
-			Name:          schemaSpec.CodegenOverrides.Terraform.Name,
-			Type:          schemaSpec.CodegenOverrides.Terraform.Type,
-			Private:       schemaSpec.CodegenOverrides.Terraform.Private,
-			Optional:      schemaSpec.CodegenOverrides.Terraform.Optional,
-			Sensitive:     schemaSpec.CodegenOverrides.Terraform.Sensitive,
-			Computed:      schemaSpec.CodegenOverrides.Terraform.Computed,
-			Required:      schemaSpec.CodegenOverrides.Terraform.Required,
-			WriteOnly:     schemaSpec.CodegenOverrides.Terraform.WriteOnly,
-			VariantCheck:  variantCheck,
-			XpathVariable: schemaSpec.CodegenOverrides.Terraform.XpathVariable,
+			Name:             schemaSpec.CodegenOverrides.Terraform.Name,
+			Type:             schemaSpec.CodegenOverrides.Terraform.Type,
+			Private:          schemaSpec.CodegenOverrides.Terraform.Private,
+			Optional:         schemaSpec.CodegenOverrides.Terraform.Optional,
+			Sensitive:        schemaSpec.CodegenOverrides.Terraform.Sensitive,
+			Computed:         schemaSpec.CodegenOverrides.Terraform.Computed,
+			Required:         schemaSpec.CodegenOverrides.Terraform.Required,
+			WriteOnly:        schemaSpec.CodegenOverrides.Terraform.WriteOnly,
+			WriteOnlyVersion: schemaSpec.CodegenOverrides.Terraform.WriteOnlyVersion,
+			VariantCheck:     variantCheck,
+			XpathVariable:    schemaSpec.CodegenOverrides.Terraform.XpathVariable,
 		}
 
 		if schemaSpec.CodegenOverrides.Terraform.AlsoRequires != nil {
