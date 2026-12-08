@@ -12,6 +12,7 @@ import (
 
 	"github.com/PaloAltoNetworks/pango"
 	"github.com/PaloAltoNetworks/pango/device/administrator"
+	"github.com/PaloAltoNetworks/pango/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -66,10 +67,25 @@ func TestAdministratorWriteOnlyValidation(t *testing.T) {
 	}
 }
 
+func administratorTestClient(t *testing.T, handler http.HandlerFunc) *pango.Client {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &pango.Client{Hostname: u.Host, Protocol: "http", ApiKey: "fixture", Transport: server.Client().Transport.(*http.Transport)}
+	if err := client.Setup(); err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
 func TestAdministratorWriteOnlyCreateAndRotationUseConfig(t *testing.T) {
 	password := "fixture<&password"
 	calls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := administratorTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if err := r.ParseForm(); err != nil {
 			t.Error(err)
@@ -85,16 +101,7 @@ func TestAdministratorWriteOnlyCreateAndRotationUseConfig(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/xml")
 		_, _ = w.Write([]byte(`<response status="success"><result><phash>fixture-hash</phash></result></response>`))
-	}))
-	defer server.Close()
-	u, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &pango.Client{Hostname: u.Host, Protocol: "http", ApiKey: "fixture", Transport: server.Client().Transport.(*http.Transport)}
-	if err := client.Setup(); err != nil {
-		t.Fatal(err)
-	}
+	})
 	r := &AdministratorResource{client: client}
 	config := administratorTestConfig(t, map[string]attr.Value{"password_wo": types.StringValue(password), "password_wo_version": types.Int64Value(1)})
 	model := AdministratorResourceModel{PasswordWo: types.StringNull(), PasswordWoVersion: types.Int64Value(1)}
@@ -119,6 +126,37 @@ func TestAdministratorWriteOnlyCreateAndRotationUseConfig(t *testing.T) {
 	}
 }
 
+func TestAdministratorWriteOnlyHashDiagnostic(t *testing.T) {
+	const password = "sensitive-password-fixture"
+	for _, test := range []struct {
+		name     string
+		response string
+		detail   string
+	}{
+		{"API error", `<response status="error" code="13"><msg>` + password + `</msg></response>`, "API error code 13"},
+		{"missing hash", `<response status="success"><result/></response>`, "empty administrator password hash"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := administratorTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/xml")
+				_, _ = w.Write([]byte(test.response))
+			})
+			r := &AdministratorResource{client: client}
+			config := administratorTestConfig(t, map[string]attr.Value{"password_wo": types.StringValue(password), "password_wo_version": types.Int64Value(1)})
+			resp := &resource.CreateResponse{}
+			entry := &administrator.Entry{}
+			r.PreCreate(context.Background(), resource.CreateRequest{Config: config}, resp, nil, administrator.Location{}, entry, nil)
+			if resp.Diagnostics.ErrorsCount() != 1 || entry.Phash != nil {
+				t.Fatal("expected a hashing error without setting the hash")
+			}
+			detail := resp.Diagnostics.Errors()[0].Detail()
+			if strings.Contains(detail, password) || !strings.Contains(detail, test.detail) {
+				t.Fatal("expected a diagnostic that explains the failure without exposing the password")
+			}
+		})
+	}
+}
+
 func TestAdministratorWriteOnlyUnchangedVersionDoesNotHash(t *testing.T) {
 	model := AdministratorResourceModel{PasswordWoVersion: types.Int64Value(4)}
 	hash := "UNCHANGED-HASH-FIXTURE"
@@ -135,45 +173,72 @@ func TestAdministratorWriteOnlyUnchangedVersionDoesNotHash(t *testing.T) {
 	}
 }
 
+type administratorHashClient struct {
+	util.PangoClient
+	hash string
+}
+
+func (c administratorHashClient) RequestPasswordHash(context.Context, string) (string, error) {
+	return c.hash, nil
+}
+
 func TestAdministratorWriteOnlyDoesNotPersistCredentials(t *testing.T) {
 	ctx := context.Background()
-	model := AdministratorResourceModel{
-		Name:              types.StringValue("review"),
-		Password:          types.StringNull(),
-		PasswordWo:        types.StringNull(),
-		PasswordWoVersion: types.Int64Value(1),
+	const hash = "SENSITIVE-HASH-FIXTURE"
+	const plaintext = "SENSITIVE-PASSWORD-FIXTURE"
+	for _, direction := range []string{"CopyToPango", "CopyFromPango"} {
+		t.Run(direction, func(t *testing.T) {
+			ev, err := NewEncryptedValuesManager(nil, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			legacy := AdministratorResourceModel{Name: types.StringValue("review"), Password: types.StringValue(plaintext)}
+			var entry *administrator.Entry
+			if d := legacy.CopyToPango(ctx, administratorHashClient{hash: hash}, nil, &entry, ev); d.HasError() {
+				t.Fatal(d)
+			}
+			if value, ok := ev.GetPlaintextValue("/password"); !ok || value != plaintext {
+				t.Fatal("legacy conversion did not store the plaintext fixture")
+			}
+			if value, ok := ev.GetEncryptedValue("/password"); !ok || value != hash {
+				t.Fatal("legacy conversion did not store the hash fixture")
+			}
+			model := AdministratorResourceModel{
+				Name:              legacy.Name,
+				PasswordWoVersion: types.Int64Value(1),
+			}
+			switch direction {
+			case "CopyToPango":
+				if d := model.CopyToPango(ctx, nil, nil, &entry, ev); d.HasError() {
+					t.Fatal(d)
+				}
+				if entry.Phash == nil || *entry.Phash != hash {
+					t.Fatal("unrelated updates must preserve the server hash")
+				}
+			case "CopyFromPango":
+				if d := model.CopyFromPango(ctx, nil, nil, entry, ev); d.HasError() {
+					t.Fatal(d)
+				}
+				if !model.Password.IsNull() || !model.PasswordWo.IsNull() {
+					t.Fatal("password must remain null in state")
+				}
+			}
+			payload, err := json.Marshal(ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(payload), hash) || strings.Contains(string(payload), plaintext) {
+				t.Fatal("credential retained in private state")
+			}
+		})
 	}
-	hash := "SENSITIVE-HASH-FIXTURE"
-	plaintext := "SENSITIVE-PASSWORD-FIXTURE"
-	ev, err := NewEncryptedValuesManager(nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Simulate switching from the legacy password mode, including private state.
-	if err := ev.StorePlaintextValue("password", HashingCustomType, plaintext); err != nil {
-		t.Fatal(err)
-	}
-	if err := ev.StoreEncryptedValue("password", HashingCustomType, hash); err != nil {
-		t.Fatal(err)
-	}
-	entry := &administrator.Entry{Name: "review", Phash: &hash}
-	if d := model.CopyToPango(ctx, nil, nil, &entry, ev); d.HasError() {
-		t.Fatal(d)
-	}
-	if entry.Phash == nil || *entry.Phash != hash {
-		t.Fatal("unrelated updates must preserve the server hash")
-	}
-	if d := model.CopyFromPango(ctx, nil, nil, entry, ev); d.HasError() {
-		t.Fatal(d)
-	}
-	if !model.Password.IsNull() || !model.PasswordWo.IsNull() {
-		t.Fatal("password must remain null in state")
-	}
-	payload, err := json.Marshal(ev)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(payload), hash) || strings.Contains(string(payload), plaintext) {
-		t.Fatal("credential retained in private state")
+}
+
+func TestAdministratorDataSourceOmitsWriteOnlyPasswordFields(t *testing.T) {
+	schema := AdministratorDataSourceSchema()
+	for _, name := range []string{"password_wo", "password_wo_version"} {
+		if _, ok := schema.Attributes[name]; ok {
+			t.Errorf("unexpected data source attribute %q", name)
+		}
 	}
 }

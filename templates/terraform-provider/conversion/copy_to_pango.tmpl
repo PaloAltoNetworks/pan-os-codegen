@@ -89,15 +89,6 @@
   {{- if .Encryption }}
 
 	var {{ .TerraformName.LowerCamelCase }}_value *string
-	{{- if .WriteOnlyVersion }}
-	if !o.{{ .WriteOnlyVersion }}.IsNull() {
-		// Preserve the server hash on unrelated updates; the CRUD hook handles rotation.
-		if *obj != nil {
-			{{ .TerraformName.LowerCamelCase }}_value = (*obj).{{ .PangoName.CamelCase }}
-		}
-		delete(ev.EncryptedValues, "{{ .TerraformName.Original }}")
-	} else
-	{{- end }}
 	{
 	valueKey, err := CreateXpathForAttributeWithAncestors(ancestors, "{{ .TerraformName.Original }}")
 	if err != nil {
@@ -105,6 +96,15 @@
 		return diags
 	}
 
+	{{- if .WriteOnlyVersion }}
+	if !o.{{ .WriteOnlyVersion }}.IsNull() {
+		// Preserve the device hash on unrelated updates; the CRUD hook handles rotation.
+		if *obj != nil {
+			{{ .TerraformName.LowerCamelCase }}_value = (*obj).{{ .PangoName.CamelCase }}
+		}
+		delete(ev.EncryptedValues, valueKey)
+	} else {
+	{{- end }}
     {{- if eq .Encryption.HashingType "client" }}
 	stateValue, found := ev.GetPlaintextValue(valueKey)
 	if !found || stateValue != o.{{ .TerraformName.CamelCase }}.Value{{ CamelCaseType .Type }}() {
@@ -138,6 +138,9 @@
 	}
 	{{ .TerraformName.LowerCamelCase }}_value = o.{{ .TerraformName.CamelCase }}.Value{{ CamelCaseType .Type }}Pointer()
     {{- end }}
+	{{- if .WriteOnlyVersion }}
+	}
+	{{- end }}
 	}
   {{- else }}
 	{{ .TerraformName.LowerCamelCase }}_value := o.{{ .TerraformName.CamelCase }}.Value{{ CamelCaseType .Type }}Pointer()

@@ -157,8 +157,7 @@ func createSchemaSpecForParameter(schemaTyp properties.SchemaType, manager *impo
 		if elt.IsPrivateParameter() {
 			continue
 		}
-		// Skip write-only parameters in datasources
-		if schemaTyp == properties.SchemaDataSource && elt.FinalWriteOnly() {
+		if schemaTyp == properties.SchemaDataSource && param.Spec.OmitFromDataSource(elt) {
 			continue
 		}
 
@@ -201,8 +200,7 @@ func createSchemaSpecForParameter(schemaTyp properties.SchemaType, manager *impo
 		if elt.IsPrivateParameter() {
 			continue
 		}
-		// Skip write-only parameters in datasources
-		if schemaTyp == properties.SchemaDataSource && elt.FinalWriteOnly() {
+		if schemaTyp == properties.SchemaDataSource && param.Spec.OmitFromDataSource(elt) {
 			continue
 		}
 
@@ -265,8 +263,7 @@ func createSchemaSpecForParameter(schemaTyp properties.SchemaType, manager *impo
 		if elt.IsPrivateParameter() {
 			continue
 		}
-		// Skip write-only parameters in datasources
-		if schemaTyp == properties.SchemaDataSource && elt.FinalWriteOnly() {
+		if schemaTyp == properties.SchemaDataSource && param.Spec.OmitFromDataSource(elt) {
 			continue
 		}
 
@@ -307,8 +304,7 @@ func createSchemaSpecForParameter(schemaTyp properties.SchemaType, manager *impo
 		if elt.IsPrivateParameter() {
 			continue
 		}
-		// Skip write-only parameters in datasources
-		if schemaTyp == properties.SchemaDataSource && elt.FinalWriteOnly() {
+		if schemaTyp == properties.SchemaDataSource && param.Spec.OmitFromDataSource(elt) {
 			continue
 		}
 
@@ -735,8 +731,7 @@ func createSchemaSpecForNormalization(resourceTyp properties.ResourceType, schem
 		if elt.IsPrivateParameter() {
 			continue
 		}
-		// Skip write-only parameters in datasources
-		if schemaTyp == properties.SchemaDataSource && elt.FinalWriteOnly() {
+		if schemaTyp == properties.SchemaDataSource && spec.Spec.OmitFromDataSource(elt) {
 			continue
 		}
 
@@ -780,8 +775,7 @@ func createSchemaSpecForNormalization(resourceTyp properties.ResourceType, schem
 		if elt.IsPrivateParameter() {
 			continue
 		}
-		// Skip write-only parameters in datasources
-		if schemaTyp == properties.SchemaDataSource && elt.FinalWriteOnly() {
+		if schemaTyp == properties.SchemaDataSource && spec.Spec.OmitFromDataSource(elt) {
 			continue
 		}
 

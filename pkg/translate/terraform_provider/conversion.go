@@ -95,6 +95,9 @@ func renderSpecsForParams(names *NameProvider, schemaTyp properties.SchemaType, 
 
 		var writeOnlyVersion string
 		if schemaTyp == properties.SchemaResource && elt.TerraformProviderConfig != nil && elt.TerraformProviderConfig.WriteOnlyVersion != nil {
+			if elt.FinalType() != "string" || encryptionSpec == nil {
+				panic(fmt.Sprintf("write_only_version requires an encrypted string parameter: %s", elt.TerraformNameVariant().Original))
+			}
 			writeOnlyVersion = properties.NewNameVariant(*elt.TerraformProviderConfig.WriteOnlyVersion).CamelCase
 		}
 		specs = append(specs, parameterSpec{

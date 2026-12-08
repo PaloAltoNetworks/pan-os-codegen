@@ -220,9 +220,14 @@ var {{ .TerraformName.LowerCamelCase }}_list types.Set
 	var {{ .TerraformName.LowerCamelCase }}_value {{ $terraformType }}
 	{{- if .WriteOnlyVersion }}
 	if !o.{{ .WriteOnlyVersion }}.IsNull() {
-		// Never retain either password representation in public or private state.
+		// Do not retain the legacy secret or its hash in state.
 		{{ .TerraformName.LowerCamelCase }}_value = types.StringNull()
-		delete(ev.EncryptedValues, "{{ .TerraformName.Original }}")
+		valueKey, err := CreateXpathForAttributeWithAncestors(ancestors, "{{ .TerraformName.Original }}")
+		if err != nil {
+			diags.AddError("Failed to create encrypted values state key", err.Error())
+			return diags
+		}
+		delete(ev.EncryptedValues, valueKey)
 	} else
 	{{- end }}
 	if obj.{{ .PangoName.CamelCase }} != nil {

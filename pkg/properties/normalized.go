@@ -408,6 +408,24 @@ func (o *SpecParam) FinalWriteOnly() bool {
 	return false
 }
 
+// OmitFromDataSource reports whether a field is write-only or tracks its rotation.
+// Version references are resolved within this object, just like the generated conversions.
+func (o *Spec) OmitFromDataSource(param *SpecParam) bool {
+	if param.FinalWriteOnly() {
+		return true
+	}
+	name := param.TerraformNameVariant().Original
+	for _, group := range []map[string]*SpecParam{o.Params, o.OneOf} {
+		for _, sibling := range group {
+			config := sibling.TerraformProviderConfig
+			if config != nil && config.WriteOnlyVersion != nil && *config.WriteOnlyVersion == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func hasChildEncryptedResources(param *SpecParam) bool {
 	if param.Hashing != nil {
 		return true
