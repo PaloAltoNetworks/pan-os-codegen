@@ -1,0 +1,92 @@
+name: "Azure AKS Cluster"
+terraform_provider_config:
+  description: "AKS cluster monitored by the Panorama plugin for Azure"
+  resource_type: entry
+  suffix: "azure_aks_cluster"
+go_sdk_config:
+  package:
+    - "panorama"
+    - "plugins"
+    - "azure"
+    - "akscluster"
+panos_xpath:
+  path:
+    - "plugins"
+    - "azure"
+    - "aks-cluster"
+locations:
+  - name: "panorama"
+    description: "Located in a specific Panorama."
+    devices:
+      - panorama
+    xpath:
+      path:
+        - "config"
+        - "devices"
+        - "$panorama_device"
+      vars:
+        - name: "panorama_device"
+          description: "The Panorama device."
+          default: "localhost.localdomain"
+entries:
+  - name: name
+    description: "The name of the AKS cluster."
+version: "10.1.0"
+spec:
+  params:
+    - name: description
+      type: string
+      description: "The description."
+      profiles:
+        - xpath: ["description"]
+    - name: fqdn
+      type: string
+      description: "The API server address."
+      profiles:
+        - xpath: ["fqdn"]
+    - name: aks-creds
+      type: object
+      description: "The credentials of the cluster."
+      profiles:
+        - xpath: ["aks-creds"]
+      spec:
+        params:
+          - name: aks-creds-file
+            type: string
+            description: "The Kubernetes service account credentials in JSON format."
+            profiles:
+              - xpath: ["aks-creds-file"]
+            codegen_overrides:
+              terraform:
+                sensitive: true
+            hashing:
+              type: solo
+    - name: tag
+      type: list
+      description: "Tags mapped to label selectors."
+      profiles:
+        - xpath: ["tag", "entry"]
+          type: entry
+      spec:
+        items:
+          type: object
+          spec:
+            params:
+              - name: namespace
+                type: string
+                description: "The Kubernetes namespace."
+                profiles:
+                  - xpath: ["namespace"]
+              - name: selector
+                type: string
+                description: "Equality-based or set-based label selector."
+                profiles:
+                  - xpath: ["selector"]
+              - name: apply-on
+                type: string
+                description: "The kind of object the selector applies to, for example `service`."
+                profiles:
+                  - xpath: ["apply-on"]
+      codegen_overrides:
+        terraform:
+          name: tags
