@@ -1,0 +1,88 @@
+name: "Azure Notify Group"
+terraform_provider_config:
+  description: "Device groups that receive the IP-to-tag mappings retrieved by the Panorama plugin for Azure"
+  resource_type: entry
+  suffix: "azure_notify_group"
+go_sdk_config:
+  package:
+    - "panorama"
+    - "plugins"
+    - "azure"
+    - "notifygroup"
+panos_xpath:
+  path:
+    - "plugins"
+    - "azure"
+    - "notify-group"
+locations:
+  - name: "panorama"
+    description: "Located in a specific Panorama."
+    devices:
+      - panorama
+    xpath:
+      path:
+        - "config"
+        - "devices"
+        - "$panorama_device"
+      vars:
+        - name: "panorama_device"
+          description: "The Panorama device."
+          default: "localhost.localdomain"
+entries:
+  - name: name
+    description: "The name of the notify group."
+version: "10.1.0"
+spec:
+  params:
+    - name: device-group
+      type: list
+      description: "Device groups to notify."
+      profiles:
+        - xpath: ["device-group"]
+          type: member
+      spec:
+        items:
+          type: string
+      codegen_overrides:
+        terraform:
+          name: device_groups
+    - name: tags
+      type: object
+      description: "Tags to push to the device groups."
+      profiles:
+        - xpath: ["tags"]
+      spec:
+        variants:
+          - name: select-all-tags
+            type: object
+            description: "Push all tags."
+            profiles:
+              - xpath: ["select-all-tags"]
+            spec:
+              params: []
+              variants: []
+          - name: custom-tags
+            type: object
+            description: "Push only the selected tags."
+            profiles:
+              - xpath: ["custom-tags"]
+            spec:
+              params:
+                - name: user-tags
+                  type: list
+                  description: "User-defined Azure tags."
+                  profiles:
+                    - xpath: ["user-tags"]
+                      type: member
+                  spec:
+                    items:
+                      type: string
+                - name: predefined-tags
+                  type: list
+                  description: "Tags predefined by the plugin, for example `azure.vm-name` or `azure.region`."
+                  profiles:
+                    - xpath: ["predefined-tags"]
+                      type: member
+                  spec:
+                    items:
+                      type: string

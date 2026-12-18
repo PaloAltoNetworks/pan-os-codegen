@@ -1,0 +1,91 @@
+name: "Azure Monitoring Definition"
+terraform_provider_config:
+  description: "Monitoring definition of the Panorama plugin for Azure"
+  resource_type: entry
+  suffix: "azure_monitoring_definition"
+go_sdk_config:
+  package:
+    - "panorama"
+    - "plugins"
+    - "azure"
+    - "monitoringdefinition"
+panos_xpath:
+  path:
+    - "plugins"
+    - "azure"
+    - "monitoring-definition"
+locations:
+  - name: "panorama"
+    description: "Located in a specific Panorama."
+    devices:
+      - panorama
+    xpath:
+      path:
+        - "config"
+        - "devices"
+        - "$panorama_device"
+      vars:
+        - name: "panorama_device"
+          description: "The Panorama device."
+          default: "localhost.localdomain"
+entries:
+  - name: name
+    description: "The name of the monitoring definition."
+version: "10.1.0"
+spec:
+  params:
+    - name: description
+      type: string
+      description: "The description."
+      profiles:
+        - xpath: ["description"]
+    - name: enable
+      type: bool
+      description: "Enable IP tag monitoring for this definition."
+      profiles:
+        - xpath: ["enable"]
+    - name: azure-locations
+      type: list
+      description: "Azure locations to monitor."
+      profiles:
+        - xpath: ["azure-locations"]
+          type: member
+      spec:
+        items:
+          type: string
+    - name: type
+      type: object
+      description: "The monitoring type."
+      profiles:
+        - xpath: ["type"]
+      spec:
+        variants:
+          - name: azure-monitoring
+            type: object
+            description: "Monitor the subscription of a service principal."
+            profiles:
+              - xpath: ["azure-monitoring"]
+            spec:
+              params:
+                - name: service-principal
+                  type: string
+                  description: "The name of the service principal."
+                  profiles:
+                    - xpath: ["service-principal"]
+          - name: aks-cluster-monitoring
+            type: object
+            description: "Monitor an AKS cluster."
+            profiles:
+              - xpath: ["aks-cluster-monitoring"]
+            spec:
+              params:
+                - name: aks-cluster
+                  type: string
+                  description: "The name of the AKS cluster."
+                  profiles:
+                    - xpath: ["aks-cluster"]
+    - name: notify-group
+      type: string
+      description: "The name of the notify group."
+      profiles:
+        - xpath: ["notify-group"]

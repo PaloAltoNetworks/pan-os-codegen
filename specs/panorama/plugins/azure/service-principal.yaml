@@ -1,0 +1,66 @@
+name: "Azure Service Principal"
+terraform_provider_config:
+  description: "Service principal used by the Panorama plugin for Azure to access a subscription"
+  resource_type: entry
+  suffix: "azure_service_principal"
+go_sdk_config:
+  package:
+    - "panorama"
+    - "plugins"
+    - "azure"
+    - "serviceprincipal"
+panos_xpath:
+  path:
+    - "plugins"
+    - "azure"
+    - "service-principal"
+locations:
+  - name: "panorama"
+    description: "Located in a specific Panorama."
+    devices:
+      - panorama
+    xpath:
+      path:
+        - "config"
+        - "devices"
+        - "$panorama_device"
+      vars:
+        - name: "panorama_device"
+          description: "The Panorama device."
+          default: "localhost.localdomain"
+entries:
+  - name: name
+    description: "The name of the service principal."
+version: "10.1.0"
+spec:
+  params:
+    - name: description
+      type: string
+      description: "The description."
+      profiles:
+        - xpath: ["description"]
+    - name: subscription-id
+      type: string
+      description: "The Azure subscription ID."
+      profiles:
+        - xpath: ["subscription-id"]
+    - name: client-id
+      type: string
+      description: "The application (client) ID of the service principal."
+      profiles:
+        - xpath: ["client-id"]
+    - name: client-secret
+      type: string
+      description: "The client secret of the service principal."
+      profiles:
+        - xpath: ["client-secret"]
+      codegen_overrides:
+        terraform:
+          sensitive: true
+      hashing:
+        type: solo
+    - name: tenant-id
+      type: string
+      description: "The Microsoft Entra tenant ID."
+      profiles:
+        - xpath: ["tenant-id"]
